@@ -5,6 +5,7 @@
 - **Tokens**: place API keys in `~/.config/{openai,anthropic,google}.token` (and `xai.token` if needed) for the models above.
 - **Portability**: `ai-scripts` lives in `~/.config/ai-scripts` under chezmoi; the shim and Neovim Lua module are tracked so new machines work after `chezmoi apply` + `ai_refactor_install`.
 - **Window controls**: Hammerspoon config lives in `~/.hammerspoon/init.lua` and adds monitor-aware window focus shortcuts.
+- **Mac theme switcher**: `install.sh` clones/updates `git@github.com:mct-dev/mac-theme-switcher.git`, installs the `theme-set` tooling, imports themes when missing, and applies `retro-82` by default.
 
 ## Bootstrap A New Mac
 
@@ -12,6 +13,13 @@
 brew install chezmoi
 chezmoi init --apply git@github.com:mct-dev/dotfiles.git
 ~/.local/share/chezmoi/install.sh
+```
+
+Theme switcher bootstrap can be customized with env vars:
+
+```bash
+THEME_SWITCHER_DEFAULT_THEME=tokyo-night ~/.local/share/chezmoi/install.sh
+THEME_SWITCHER_ARCHIVE=~/Downloads/mac-theme-assets.tar.gz ~/.local/share/chezmoi/install.sh
 ```
 
 After `install.sh` launches Hammerspoon, enable:

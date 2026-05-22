@@ -14,6 +14,10 @@ NC='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$HOME/.local/bin"
+THEME_SWITCHER_REPO="${THEME_SWITCHER_REPO:-git@github.com:mct-dev/mac-theme-switcher.git}"
+THEME_SWITCHER_DIR="${THEME_SWITCHER_DIR:-$HOME/.local/share/mac-theme-switcher}"
+THEME_SWITCHER_DEFAULT_THEME="${THEME_SWITCHER_DEFAULT_THEME:-retro-82}"
+THEME_SWITCHER_ARCHIVE="${THEME_SWITCHER_ARCHIVE:-}"
 
 info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
@@ -61,6 +65,63 @@ install_hammerspoon() {
 }
 
 # ---------------------------------------------------------------------------
+# Mac Theme Switcher
+# ---------------------------------------------------------------------------
+theme_switcher_has_themes() {
+    local themes_dir="$HOME/.config/mac-themes/themes"
+    [[ -d "$themes_dir" ]] && find "$themes_dir" -mindepth 1 -maxdepth 1 -type d | read -r
+}
+
+update_theme_switcher_repo() {
+    if ! command -v git >/dev/null 2>&1; then
+        warn "git is required to install mac-theme-switcher"
+        return 1
+    fi
+
+    if [[ -d "$THEME_SWITCHER_DIR/.git" ]]; then
+        if ! git -C "$THEME_SWITCHER_DIR" diff --quiet || ! git -C "$THEME_SWITCHER_DIR" diff --cached --quiet; then
+            warn "mac-theme-switcher has local changes at $THEME_SWITCHER_DIR; skipping update"
+            return 0
+        fi
+        git -C "$THEME_SWITCHER_DIR" pull --ff-only
+        return 0
+    fi
+
+    if [[ -e "$THEME_SWITCHER_DIR" ]]; then
+        warn "mac-theme-switcher path exists but is not a git repo: $THEME_SWITCHER_DIR"
+        return 1
+    fi
+
+    git clone "$THEME_SWITCHER_REPO" "$THEME_SWITCHER_DIR"
+}
+
+install_theme_switcher() {
+    if ! update_theme_switcher_repo; then
+        warn "mac-theme-switcher was not installed"
+        return
+    fi
+
+    if [[ ! -x "$THEME_SWITCHER_DIR/install.sh" ]]; then
+        warn "mac-theme-switcher installer not found at $THEME_SWITCHER_DIR/install.sh"
+        return
+    fi
+
+    local install_args=()
+    if [[ -n "$THEME_SWITCHER_ARCHIVE" ]]; then
+        if [[ -f "$THEME_SWITCHER_ARCHIVE" ]]; then
+            install_args+=(--theme-archive "$THEME_SWITCHER_ARCHIVE")
+        else
+            warn "Theme switcher archive not found: $THEME_SWITCHER_ARCHIVE"
+        fi
+    elif ! theme_switcher_has_themes; then
+        install_args+=(--import-theme-sources)
+    fi
+
+    install_args+=(--apply "$THEME_SWITCHER_DEFAULT_THEME")
+    "$THEME_SWITCHER_DIR/install.sh" "${install_args[@]}"
+}
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 main() {
@@ -69,6 +130,7 @@ main() {
 
     install_git_sync
     install_hammerspoon
+    install_theme_switcher
 
     echo ""
     info "Done! Make sure $BIN_DIR is in your PATH."
