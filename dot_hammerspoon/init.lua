@@ -10,6 +10,20 @@ pcall(function()
   hs.autoLaunch(true)
 end)
 
+if _G.windowFocusPoller then
+  pcall(function()
+    _G.windowFocusPoller:stop()
+  end)
+  _G.windowFocusPoller = nil
+end
+
+if _G.windowFocusCallback then
+  pcall(function()
+    hs.window.filter.default:unsubscribe(hs.window.filter.windowFocused, _G.windowFocusCallback)
+  end)
+  _G.windowFocusCallback = nil
+end
+
 local lastFocusedWindowByScreen = {}
 local spaceSwitchTimer = nil
 local cycleState = {
@@ -68,6 +82,10 @@ local function currentScreen()
   end
 
   return hs.mouse.getCurrentScreen() or hs.screen.mainScreen()
+end
+
+local function hasMultipleScreens()
+  return #hs.screen.allScreens() > 1
 end
 
 local function windowsOnScreen(screen)
@@ -136,8 +154,8 @@ local function moveMouseToScreen(screen)
   hs.mouse.absolutePosition(centerOfFrame(screen:frame()))
 end
 
-local function rememberFocusedWindow()
-  local window = hs.window.focusedWindow()
+local function rememberFocusedWindow(window)
+  window = window or hs.window.focusedWindow()
   if not windowIsUsable(window) then
     return
   end
@@ -220,6 +238,10 @@ local function screenInDirection(direction)
     return nil
   end
 
+  if not hasMultipleScreens() then
+    return nil
+  end
+
   local target = nil
   if direction == "left" then
     target = screen:toWest()
@@ -282,7 +304,7 @@ local function keyboardReadyForSpaceSwitch()
 end
 
 local function runSpaceSwitchWhenReady(direction, screen, attempts)
-  if attempts > 30 then
+  if attempts > 12 then
     hs.alert.show("Release modifiers to switch Space")
     return
   end
@@ -313,7 +335,10 @@ local function queueSpaceSwitch(direction)
   runSpaceSwitchWhenReady(direction, screen, 0)
 end
 
-_G.windowFocusPoller = hs.timer.doEvery(0.25, rememberFocusedWindow)
+_G.windowFocusCallback = function(window)
+  rememberFocusedWindow(window)
+end
+_G.windowFocusWatcher = hs.window.filter.default:subscribe(hs.window.filter.windowFocused, _G.windowFocusCallback)
 rememberFocusedWindow()
 
 hs.hotkey.bind(focusKeys, "j", function()

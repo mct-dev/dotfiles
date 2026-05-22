@@ -39,3 +39,5 @@ Control+Option+Shift+L  Switch Space right on focused monitor
 ```
 
 The Space switching shortcuts use macOS native Control+Arrow through System Events after modifier keys are released. They avoid `hs.spaces.gotoSpace()` because that opens Mission Control.
+
+On a single-display Mac, the monitor-focus shortcuts (`Control+Option+H/L`) no-op because there is no other monitor to focus. Window cycling and Space switching still work.
