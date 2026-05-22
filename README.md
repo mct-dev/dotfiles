@@ -4,3 +4,30 @@
 - **Install helper**: run `ai_refactor_install` (from `.zshrc`) to install bun deps in `~/.config/ai-scripts` and create `~/.local/bin/ai-refactor`.
 - **Tokens**: place API keys in `~/.config/{openai,anthropic,google}.token` (and `xai.token` if needed) for the models above.
 - **Portability**: `ai-scripts` lives in `~/.config/ai-scripts` under chezmoi; the shim and Neovim Lua module are tracked so new machines work after `chezmoi apply` + `ai_refactor_install`.
+- **Window controls**: Hammerspoon config lives in `~/.hammerspoon/init.lua` and adds monitor-aware window focus shortcuts.
+
+## Bootstrap A New Mac
+
+```bash
+brew install chezmoi
+chezmoi init --apply git@github.com:mct-dev/dotfiles.git
+~/.local/share/chezmoi/install.sh
+```
+
+After `install.sh` launches Hammerspoon, enable:
+
+- `System Settings > Privacy & Security > Accessibility > Hammerspoon`
+- `System Settings > Privacy & Security > Automation > Hammerspoon > System Events`
+
+## Hammerspoon Shortcuts
+
+```text
+Control+Option+J      Next window on current monitor
+Control+Option+K      Previous window on current monitor
+Control+Option+H      Focus monitor left, restoring last-focused window there
+Control+Option+L      Focus monitor right, restoring last-focused window there
+Control+Option+Shift+H  Switch Space left on focused monitor
+Control+Option+Shift+L  Switch Space right on focused monitor
+```
+
+The Space switching shortcuts use macOS native Control+Arrow through System Events after modifier keys are released. They avoid `hs.spaces.gotoSpace()` because that opens Mission Control.

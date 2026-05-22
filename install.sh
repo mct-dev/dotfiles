@@ -38,6 +38,29 @@ install_git_sync() {
 }
 
 # ---------------------------------------------------------------------------
+# Hammerspoon
+# ---------------------------------------------------------------------------
+install_hammerspoon() {
+    if ! command -v brew >/dev/null 2>&1; then
+        warn "Homebrew is required to install Hammerspoon"
+        warn "Install Homebrew first: https://brew.sh"
+        return
+    fi
+
+    if [[ ! -d "/Applications/Hammerspoon.app" ]]; then
+        brew install --cask hammerspoon
+    else
+        info "Hammerspoon is already installed"
+    fi
+
+    open -a Hammerspoon || warn "Could not launch Hammerspoon automatically"
+
+    info "Hammerspoon config is managed by chezmoi at ~/.hammerspoon/init.lua"
+    warn "Enable Hammerspoon in System Settings > Privacy & Security > Accessibility"
+    warn "If prompted, allow Hammerspoon to control System Events for Space switching"
+}
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 main() {
@@ -45,6 +68,7 @@ main() {
     echo ""
 
     install_git_sync
+    install_hammerspoon
 
     echo ""
     info "Done! Make sure $BIN_DIR is in your PATH."
