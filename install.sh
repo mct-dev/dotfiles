@@ -58,10 +58,52 @@ install_hammerspoon() {
     fi
 
     open -a Hammerspoon || warn "Could not launch Hammerspoon automatically"
+    configure_space_shortcuts
 
     info "Hammerspoon config is managed by chezmoi at ~/.hammerspoon/init.lua"
     warn "Enable Hammerspoon in System Settings > Privacy & Security > Accessibility"
-    warn "If prompted, allow Hammerspoon to control System Events for Space switching"
+}
+
+configure_symbolic_hotkey() {
+    local hotkey_id="$1"
+    local ascii_code="$2"
+    local key_code="$3"
+    local modifiers="$4"
+    local plist="$HOME/Library/Preferences/com.apple.symbolichotkeys.plist"
+
+    mkdir -p "$(dirname "$plist")"
+    if [[ ! -f "$plist" ]]; then
+        /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys dict" "$plist"
+    elif ! /usr/libexec/PlistBuddy -c "Print :AppleSymbolicHotKeys" "$plist" >/dev/null 2>&1; then
+        /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys dict" "$plist"
+    fi
+    if ! /usr/libexec/PlistBuddy -c "Print :AppleSymbolicHotKeys:$hotkey_id" "$plist" >/dev/null 2>&1; then
+        /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id dict" "$plist"
+    fi
+
+    /usr/libexec/PlistBuddy -c "Set :AppleSymbolicHotKeys:$hotkey_id:enabled true" "$plist" 2>/dev/null \
+        || /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:enabled bool true" "$plist"
+    /usr/libexec/PlistBuddy -c "Delete :AppleSymbolicHotKeys:$hotkey_id:value" "$plist" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:value dict" "$plist"
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:value:type string standard" "$plist"
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:value:parameters array" "$plist"
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:value:parameters:0 integer $ascii_code" "$plist"
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:value:parameters:1 integer $key_code" "$plist"
+    /usr/libexec/PlistBuddy -c "Add :AppleSymbolicHotKeys:$hotkey_id:value:parameters:2 integer $modifiers" "$plist"
+}
+
+configure_space_shortcuts() {
+    local activate_settings="/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings"
+    local ctrl_alt_shift=$((131072 + 262144 + 524288))
+
+    # Mission Control: 79 = Move left a Space, 81 = Move right a Space.
+    configure_symbolic_hotkey 79 104 4 "$ctrl_alt_shift" # ctrl-option-shift-h
+    configure_symbolic_hotkey 81 108 37 "$ctrl_alt_shift" # ctrl-option-shift-l
+
+    defaults read com.apple.symbolichotkeys >/dev/null 2>&1 || true
+    if [[ -x "$activate_settings" ]]; then
+        "$activate_settings" -u >/dev/null 2>&1 || true
+    fi
 }
 
 # ---------------------------------------------------------------------------

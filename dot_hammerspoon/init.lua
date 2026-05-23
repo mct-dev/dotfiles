@@ -1,6 +1,6 @@
 local focusKeys = { "ctrl", "alt" }
-local spaceKeys = { "ctrl", "alt", "shift" }
 local cycleTimeoutSeconds = 1.25
+local cycleFocusDelaySeconds = 0.015
 
 pcall(function()
   hs.ipc.cliInstall()
@@ -24,13 +24,25 @@ if _G.windowFocusCallback then
   _G.windowFocusCallback = nil
 end
 
-local lastFocusedWindowByScreen = {}
-local spaceSwitchTimer = nil
+if _G.windowFocusWatcher then
+  _G.windowFocusWatcher = nil
+end
+
+if _G.windowHotkeys then
+  for _, hotkey in ipairs(_G.windowHotkeys) do
+    pcall(function()
+      hotkey:delete()
+    end)
+  end
+end
+_G.windowHotkeys = {}
+
 local cycleState = {
   screenId = nil,
-  ids = nil,
+  entries = nil,
   index = nil,
   expiresAt = 0,
+  focusTimer = nil,
 }
 
 local function protectedCall(fn, ...)
@@ -107,13 +119,61 @@ local function windowsOnScreen(screen)
   return windows
 end
 
-local function findWindowIndex(windows, windowId)
-  if not windowId then
+local function appKeyForWindow(window)
+  local app = protectedCall(function()
+    return window:application()
+  end)
+  if app then
+    local pid = protectedCall(function()
+      return app:pid()
+    end)
+    if pid then
+      return "pid:" .. tostring(pid)
+    end
+  end
+
+  local id = protectedCall(function()
+    return window:id()
+  end)
+  if id then
+    return "window:" .. tostring(id)
+  end
+
+  return nil
+end
+
+local function appEntriesOnScreen(screen)
+  local entries = {}
+  local seen = {}
+  if not screen then
+    return entries
+  end
+
+  local screenId = screen:id()
+  for _, window in ipairs(hs.window.orderedWindows()) do
+    if windowIsUsable(window) then
+      local windowScreen = window:screen()
+      local appKey = appKeyForWindow(window)
+      if windowScreen and windowScreen:id() == screenId and appKey and not seen[appKey] then
+        seen[appKey] = true
+        table.insert(entries, {
+          window = window,
+          appKey = appKey,
+        })
+      end
+    end
+  end
+
+  return entries
+end
+
+local function findAppIndex(entries, targetAppKey)
+  if not targetAppKey then
     return nil
   end
 
-  for index, window in ipairs(windows) do
-    if window:id() == windowId then
+  for index, entry in ipairs(entries) do
+    if entry.appKey == targetAppKey then
       return index
     end
   end
@@ -154,82 +214,87 @@ local function moveMouseToScreen(screen)
   hs.mouse.absolutePosition(centerOfFrame(screen:frame()))
 end
 
-local function rememberFocusedWindow(window)
-  window = window or hs.window.focusedWindow()
-  if not windowIsUsable(window) then
-    return
-  end
-
-  local screen = window:screen()
-  if screen then
-    lastFocusedWindowByScreen[screen:id()] = window:id()
-  end
-end
-
 local function resetCycle()
+  if cycleState.focusTimer then
+    cycleState.focusTimer:stop()
+  end
+
   cycleState.screenId = nil
-  cycleState.ids = nil
+  cycleState.entries = nil
   cycleState.index = nil
   cycleState.expiresAt = 0
+  cycleState.focusTimer = nil
 end
 
-local function idsToWindows(ids, screenId)
-  local windows = {}
+local function scheduleCycleFocus()
+  if cycleState.focusTimer then
+    cycleState.focusTimer:stop()
+    cycleState.focusTimer = nil
+  end
 
-  for _, id in ipairs(ids or {}) do
-    local window = protectedCall(hs.window.get, id)
-    if windowIsUsable(window) then
-      local screen = window:screen()
-      if screen and screen:id() == screenId then
-        table.insert(windows, window)
-      end
+  cycleState.focusTimer = hs.timer.doAfter(cycleFocusDelaySeconds, function()
+    cycleState.focusTimer = nil
+
+    local entries = cycleState.entries
+    local index = cycleState.index
+    local entry = entries and index and entries[index] or nil
+    if not entry then
+      resetCycle()
+      return
     end
-  end
 
-  return windows
+    local focused = protectedCall(function()
+      entry.window:focus()
+      return true
+    end)
+    if not focused then
+      resetCycle()
+    end
+  end)
 end
 
-local function windowIds(windows)
-  local ids = {}
-  for _, window in ipairs(windows) do
-    table.insert(ids, window:id())
-  end
-  return ids
-end
-
-local function cycleWindowOnCurrentScreen(step)
-  local screen = currentScreen()
-  if not screen then
-    return
-  end
-
-  local screenId = screen:id()
+local function cycleAppOnCurrentScreen(step)
   local now = hs.timer.secondsSinceEpoch()
-  local windows = nil
+  local entries = nil
+  local currentIndex = nil
+  local screenId = nil
 
-  if cycleState.screenId == screenId and cycleState.ids and now < cycleState.expiresAt then
-    windows = idsToWindows(cycleState.ids, screenId)
+  if cycleState.entries and now < cycleState.expiresAt then
+    screenId = cycleState.screenId
+    entries = cycleState.entries
+    currentIndex = cycleState.index or 1
   end
 
-  if not windows or #windows == 0 then
-    windows = windowsOnScreen(screen)
+  if not entries or #entries == 0 then
+    if cycleState.focusTimer then
+      cycleState.focusTimer:stop()
+      cycleState.focusTimer = nil
+    end
+
+    local screen = currentScreen()
+    if not screen then
+      return
+    end
+
+    screenId = screen:id()
+    entries = appEntriesOnScreen(screen)
+    local focused = hs.window.focusedWindow()
+    local focusedAppKey = focused and appKeyForWindow(focused) or nil
+    currentIndex = findAppIndex(entries, focusedAppKey) or 1
   end
 
-  if #windows == 0 then
+  if #entries == 0 then
     return
   end
 
-  local focused = hs.window.focusedWindow()
-  local focusedId = focused and focused:id() or nil
-  local currentIndex = findWindowIndex(windows, focusedId) or cycleState.index or 1
-  local targetIndex = ((currentIndex - 1 + step) % #windows) + 1
+  local targetIndex = ((currentIndex - 1 + step) % #entries) + 1
 
   cycleState.screenId = screenId
-  cycleState.ids = windowIds(windows)
+  cycleState.entries = entries
   cycleState.index = targetIndex
   cycleState.expiresAt = now + cycleTimeoutSeconds
 
-  focusWindow(windows[targetIndex])
+  scheduleCycleFocus()
 end
 
 local function screenInDirection(direction)
@@ -264,17 +329,6 @@ local function focusLastWindowOnScreen(screen)
     return
   end
 
-  local screenId = screen:id()
-  local savedWindow = protectedCall(hs.window.get, lastFocusedWindowByScreen[screenId])
-  local savedWindowScreen = savedWindow and protectedCall(function()
-    return savedWindow:screen()
-  end)
-  if savedWindowScreen and savedWindowScreen:id() == screenId and focusWindow(savedWindow) then
-    moveMouseToWindow(savedWindow)
-    resetCycle()
-    return
-  end
-
   local windows = windowsOnScreen(screen)
   if #windows > 0 and focusWindow(windows[1]) then
     moveMouseToWindow(windows[1])
@@ -286,83 +340,27 @@ local function focusLastWindowOnScreen(screen)
   hs.alert.show("No focusable window on target monitor")
 end
 
-local function runNativeSpaceSwitch(direction, screen)
-  moveMouseToScreen(screen)
-  local keyCode = direction == "left" and 123 or 124
-  local ok, result = hs.osascript.applescript(
-    string.format('tell application "System Events" to key code %d using control down', keyCode)
-  )
-  if not ok then
-    hs.alert.show("Space switch failed")
-    print("Space switch failed: " .. tostring(result))
+local function bindHotkey(modifiers, key, fn)
+  local hotkey = hs.hotkey.bind(modifiers, key, fn)
+  if hotkey then
+    table.insert(_G.windowHotkeys, hotkey)
   end
 end
 
-local function keyboardReadyForSpaceSwitch()
-  local modifiers = hs.eventtap.checkKeyboardModifiers()
-  return not modifiers.ctrl and not modifiers.alt and not modifiers.shift and not modifiers.cmd
-end
-
-local function runSpaceSwitchWhenReady(direction, screen, attempts)
-  if attempts > 12 then
-    hs.alert.show("Release modifiers to switch Space")
-    return
-  end
-
-  if not keyboardReadyForSpaceSwitch() then
-    spaceSwitchTimer = hs.timer.doAfter(0.03, function()
-      runSpaceSwitchWhenReady(direction, screen, attempts + 1)
-    end)
-    return
-  end
-
-  runNativeSpaceSwitch(direction, screen)
-end
-
-local function queueSpaceSwitch(direction)
-  local screen = currentScreen()
-  if not screen then
-    return
-  end
-
-  moveMouseToScreen(screen)
-
-  if spaceSwitchTimer then
-    spaceSwitchTimer:stop()
-    spaceSwitchTimer = nil
-  end
-
-  runSpaceSwitchWhenReady(direction, screen, 0)
-end
-
-_G.windowFocusCallback = function(window)
-  rememberFocusedWindow(window)
-end
-_G.windowFocusWatcher = hs.window.filter.default:subscribe(hs.window.filter.windowFocused, _G.windowFocusCallback)
-rememberFocusedWindow()
-
-hs.hotkey.bind(focusKeys, "j", function()
-  cycleWindowOnCurrentScreen(1)
+bindHotkey(focusKeys, "j", function()
+  cycleAppOnCurrentScreen(1)
 end)
 
-hs.hotkey.bind(focusKeys, "k", function()
-  cycleWindowOnCurrentScreen(-1)
+bindHotkey(focusKeys, "k", function()
+  cycleAppOnCurrentScreen(-1)
 end)
 
-hs.hotkey.bind(focusKeys, "h", function()
+bindHotkey(focusKeys, "h", function()
   focusLastWindowOnScreen(screenInDirection("left"))
 end)
 
-hs.hotkey.bind(focusKeys, "l", function()
+bindHotkey(focusKeys, "l", function()
   focusLastWindowOnScreen(screenInDirection("right"))
 end)
 
-hs.hotkey.bind(spaceKeys, "h", function()
-  queueSpaceSwitch("left")
-end)
-
-hs.hotkey.bind(spaceKeys, "l", function()
-  queueSpaceSwitch("right")
-end)
-
-hs.alert.show("Window and Space keys loaded")
+hs.alert.show("Window keys loaded")
