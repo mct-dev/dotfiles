@@ -11,3 +11,5 @@
 
 -- Disable format on save
 vim.g.autoformat = false
+
+require("config.mac-theme-server")
