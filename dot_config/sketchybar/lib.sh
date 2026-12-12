@@ -59,3 +59,26 @@ truncate_text() { # text max
   local t="$1" n="$2"
   if (( ${#t} > n )); then printf '%s…' "${t:0:n-1}"; else printf '%s' "$t"; fi
 }
+
+# ── notch ───────────────────────────────────────────────────────────────
+# The bar is as tall as the notch and sits flush at the top, so on a notched
+# screen the notch itself splits it in two. Screens without one get the same
+# height (the fallback is a MacBook Air/Pro notch).
+NOTCH_HEIGHT_FALLBACK=32
+NOTCH_GAP=10   # breathing room between the notch and the items beside it
+
+# Prints "<height> <width>" for the first notched screen, or nothing.
+notch_geometry() {
+  [[ -n "$NOTCH_FAKE" ]] && { echo "$NOTCH_FAKE"; return; }   # testing: NOTCH_FAKE="37 190"
+  osascript -l JavaScript -e '
+    ObjC.import("AppKit");
+    var s = $.NSScreen.screens, out = "";
+    for (var i = 0; i < s.count; i++) {
+      var sc = s.objectAtIndex(i), top = sc.safeAreaInsets.top;
+      if (top > 0) {
+        var w = sc.frame.size.width - sc.auxiliaryTopLeftArea.size.width - sc.auxiliaryTopRightArea.size.width;
+        out = Math.round(top) + " " + Math.round(w); break;
+      }
+    }
+    out' 2>/dev/null
+}

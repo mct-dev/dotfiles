@@ -2,7 +2,8 @@
 # A calm bar. Quiet by default, one thing in the middle, loud only when it matters.
 #
 #   left    leaf (click: next wallpaper) · AeroSpace workspaces · front app
-#   center  current focus block, or the #1 goal (click: priorities, start a block)
+#   center  current focus block, or the #1 goal (click: priorities, start a block);
+#           just right of the notch when this Mac has one
 #   right   meeting soon · Slack (hidden in focus) · on call · CRITICAL · clock
 #
 # Colors follow the mac-theme picker. Data comes from hq (~/.local/state/hq).
@@ -12,34 +13,45 @@ source "$HOME/.config/sketchybar/lib.sh"
 sketchybar --add event aerospace_workspace_change \
            --add event hq_focus_change
 
-sketchybar --bar position=top height=44 y_offset=8 margin=14 \
-  corner_radius=14 blur_radius=40 color=$BAR_COLOR \
-  border_width=1 border_color=$BAR_BORDER shadow=off \
-  padding_left=10 padding_right=10 topmost=off sticky=on font_smoothing=on
+# Flush at the top, as tall as the notch. On a notched screen the notch splits
+# the bar into two halves; elsewhere it's one strip.
+NOTCH=$(notch_geometry)
+read -r NOTCH_H NOTCH_W <<<"$NOTCH"
+BAR_H=${NOTCH_H:-$NOTCH_HEIGHT_FALLBACK}
+NOTCH_ARGS=()
+[[ -n "$NOTCH_W" ]] && NOTCH_ARGS=(notch_display_height=$BAR_H notch_width=$((NOTCH_W + 2 * NOTCH_GAP)))
+FOCUS_POS=center FOCUS_ALIGN=center
+[[ -n "$NOTCH" ]] && FOCUS_POS=e FOCUS_ALIGN=left   # center would sit under the notch
+PILL_H=$((BAR_H - 8))
+
+sketchybar --bar position=top height=$BAR_H y_offset=0 margin=0 notch_offset=0 \
+  corner_radius=0 blur_radius=40 color=$BAR_COLOR \
+  border_width=0 shadow=off "${NOTCH_ARGS[@]}" \
+  padding_left=12 padding_right=12 topmost=off sticky=on font_smoothing=on
 
 sketchybar --default updates=when_shown \
-  icon.font="$ICON_FONT:Regular:17.0" icon.color=$FG \
-  label.font="$TEXT_FONT:Semibold:15.0" label.color=$FG \
+  icon.font="$ICON_FONT:Regular:16.0" icon.color=$FG \
+  label.font="$TEXT_FONT:Semibold:14.0" label.color=$FG \
   padding_left=3 padding_right=3 \
   icon.padding_left=8 icon.padding_right=5 \
   label.padding_left=0 label.padding_right=10 \
-  background.height=30 background.corner_radius=10 \
+  background.height=$PILL_H background.corner_radius=8 \
   popup.background.color=$POPUP_COLOR popup.background.border_color=$POPUP_BORDER \
   popup.background.border_width=1 popup.background.corner_radius=14 \
-  popup.blur_radius=0 popup.background.shadow.drawing=on popup.y_offset=8
+  popup.blur_radius=0 popup.background.shadow.drawing=on popup.y_offset=6
 
 # ── left ────────────────────────────────────────────────────────────────
 sketchybar --add item leaf left \
-  --set leaf icon="$ICON_LEAF" icon.color=$ACCENT icon.font="$ICON_FONT:Regular:19.0" \
-        icon.padding_left=6 icon.padding_right=6 label.drawing=off \
+  --set leaf icon="$ICON_LEAF" icon.color=$ACCENT icon.font="$ICON_FONT:Regular:17.0" \
+        icon.padding_left=4 icon.padding_right=6 label.drawing=off \
         click_script="python3 \$HOME/.config/mac-themes/bin/mac-theme.py next-wallpaper >/dev/null 2>&1"
 
 for i in 1 2 3 4 5 6 7 8 9; do
   sketchybar --add item ws.$i left \
     --set ws.$i drawing=off icon.drawing=off \
-          label="$i" label.font="$TEXT_FONT:Bold:14.0" label.color=$FG_DIM \
-          label.padding_left=10 label.padding_right=10 label.align=center \
-          background.height=26 background.corner_radius=8 \
+          label="$i" label.font="$TEXT_FONT:Bold:13.0" label.color=$FG_DIM \
+          label.padding_left=9 label.padding_right=9 label.align=center \
+          background.height=$((PILL_H - 2)) background.corner_radius=7 \
           click_script="aerospace workspace $i"
 done
 sketchybar --add item ws left \
@@ -47,48 +59,53 @@ sketchybar --add item ws left \
   --subscribe ws aerospace_workspace_change front_app_switched system_woke
 
 sketchybar --add item front_app left \
-  --set front_app icon.font="$APP_FONT:Regular:16.0" icon.color=$FG_DIM \
-        icon.padding_left=12 label.color=$FG_DIM label.font="$TEXT_FONT:Medium:15.0" \
+  --set front_app icon.font="$APP_FONT:Regular:15.0" icon.color=$FG_DIM \
+        icon.padding_left=12 label.color=$FG_DIM label.font="$TEXT_FONT:Medium:14.0" \
         script="$PLUGIN_DIR/front_app.sh" \
   --subscribe front_app front_app_switched
 
 # ── center ──────────────────────────────────────────────────────────────
-sketchybar --add item focus center \
+sketchybar --add item focus $FOCUS_POS \
   --set focus update_freq=30 script="$PLUGIN_DIR/focus.sh" \
         icon.padding_left=12 label.padding_right=14 \
         click_script="$PLUGIN_DIR/focus.sh click" \
-        popup.align=center \
+        popup.align=$FOCUS_ALIGN \
   --subscribe focus hq_focus_change system_woke mouse.exited.global
 
 # ── right (added right-to-left) ─────────────────────────────────────────
 sketchybar --add item clock right \
   --set clock update_freq=15 icon.drawing=off script="$PLUGIN_DIR/clock.sh" \
-        label.font="$TEXT_FONT:Semibold:15.0" label.padding_left=8 label.padding_right=6 \
+        label.font="$TEXT_FONT:Semibold:14.0" label.padding_left=8 label.padding_right=6 \
         click_script="open https://calendar.google.com" \
   --subscribe clock system_woke
 
 sketchybar --add item critical right \
   --set critical drawing=off updates=on update_freq=60 script="$PLUGIN_DIR/alerts.sh" \
-        label.font="$TEXT_FONT:Bold:15.0" popup.align=right \
+        label.font="$TEXT_FONT:Bold:14.0" popup.align=right \
         click_script="sketchybar --set critical popup.drawing=toggle" \
   --subscribe critical system_woke mouse.exited.global
 
 sketchybar --add item oncall right \
   --set oncall drawing=off icon="$ICON_ONCALL" icon.color=$CYAN label.color=$FG_DIM \
-        label.font="$TEXT_FONT:Medium:14.0" \
+        label.font="$TEXT_FONT:Medium:13.0" \
         click_script="[ -n \"$INCIDENTS_URL\" ] && open \"$INCIDENTS_URL\""
 
 sketchybar --add item slack right \
   --set slack drawing=off updates=on update_freq=20 script="$PLUGIN_DIR/slack.sh" \
-        icon=":slack:" icon.font="$APP_FONT:Regular:15.0" icon.color=$FG_DIM \
-        label.color=$FG_DIM label.font="$TEXT_FONT:Medium:14.0" \
+        icon=":slack:" icon.font="$APP_FONT:Regular:14.0" icon.color=$FG_DIM \
+        label.color=$FG_DIM label.font="$TEXT_FONT:Medium:13.0" \
         click_script="open -a Slack" \
   --subscribe slack hq_focus_change system_woke
 
 sketchybar --add item meeting right \
   --set meeting drawing=off updates=on update_freq=30 script="$PLUGIN_DIR/meeting.sh" \
         icon="$ICON_MEETING" icon.color=$FG_DIM label.color=$FG_DIM \
-        label.font="$TEXT_FONT:Medium:14.0" \
+        label.font="$TEXT_FONT:Medium:13.0" \
   --subscribe meeting hq_focus_change system_woke
+
+# Hidden: reloads the bar when a notched screen comes or goes.
+sketchybar --add item displays_watch left \
+  --set displays_watch drawing=off updates=on label="$NOTCH" script="$PLUGIN_DIR/displays.sh" \
+  --subscribe displays_watch display_change
 
 sketchybar --update
