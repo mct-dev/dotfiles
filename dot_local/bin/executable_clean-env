@@ -1,0 +1,11 @@
+#!/bin/bash
+# Run a command with Claude Code session markers stripped from the environment.
+# Anything launched from inside a Claude session (e.g. AeroSpace restarted by an
+# agent) inherits CLAUDE_CODE_CHILD_SESSION=1, which disables transcript saving
+# in every claude started downstream.
+while IFS='=' read -r name _; do
+  case "$name" in
+    CLAUDECODE|CLAUDE_*|CMUX_CLAUDE_*|CMUX_AGENT_*|AI_AGENT) unset "$name" ;;
+  esac
+done < <(env)
+exec "$@"
