@@ -32,7 +32,7 @@ if [[ -n "$NOTCH" ]]; then
   # Clear bar; each half gets its own rounded background (brackets, below).
   # Brackets can't blur, so the sections are more opaque than the strip.
   SECTION_COLOR=0xeb${BAR_COLOR:4}
-  BAR_LOOK=(color=0x00000000 blur_radius=0 padding_left=4 padding_right=4)
+  BAR_LOOK=(color=0x00000000 blur_radius=0 padding_left=$NOTCH_SIDE_GAP padding_right=$NOTCH_SIDE_GAP)
 else
   BAR_LOOK=(color=$BAR_COLOR blur_radius=40 padding_left=12 padding_right=12)
 fi
