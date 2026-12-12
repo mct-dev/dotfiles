@@ -18,6 +18,10 @@ sketchybar --add event aerospace_workspace_change \
 NOTCH=$(notch_geometry)
 read -r NOTCH_H NOTCH_W <<<"$NOTCH"
 BAR_H=${NOTCH_H:-$NOTCH_HEIGHT_FALLBACK}
+# On a notched screen the bar floats: a small gap above it, bottom edge level
+# with the bottom of the notch.
+TOP_Y=0
+[[ -n "$NOTCH" ]] && TOP_Y=$NOTCH_TOP_GAP && BAR_H=$((NOTCH_H - NOTCH_TOP_GAP))
 NOTCH_ARGS=()
 [[ -n "$NOTCH_W" ]] && NOTCH_ARGS=(notch_display_height=$BAR_H notch_width=$((NOTCH_W + 2 * NOTCH_GAP)))
 FOCUS_POS=center FOCUS_ALIGN=center
@@ -33,7 +37,7 @@ else
   BAR_LOOK=(color=$BAR_COLOR blur_radius=40 padding_left=12 padding_right=12)
 fi
 
-sketchybar --bar position=top height=$BAR_H y_offset=0 margin=0 notch_offset=0 \
+sketchybar --bar position=top height=$BAR_H y_offset=$TOP_Y margin=0 notch_offset=0 \
   corner_radius=0 border_width=0 shadow=off "${BAR_LOOK[@]}" "${NOTCH_ARGS[@]}" \
   topmost=off sticky=on font_smoothing=on
 
@@ -146,5 +150,6 @@ sketchybar --update
         jq -r '[.bounding_rects[]?.origin[1]] | min // empty' | cut -d. -f1)
     [[ -n "$Y" ]] && break
   done
-  (( ${Y:-0} > 0 )) && sketchybar --bar y_offset=-$Y
+  # Y = phantom space + TOP_Y; cancel the phantom part, keep the gap.
+  (( ${Y:-0} > TOP_Y )) && sketchybar --bar y_offset=$((2 * TOP_Y - Y))
 ) &

@@ -65,6 +65,7 @@ truncate_text() { # text max
 # screen the notch itself splits it in two. Screens without one get the same
 # height (the fallback is a MacBook Air/Pro notch).
 NOTCH_HEIGHT_FALLBACK=32
+NOTCH_TOP_GAP=5   # px of breathing room above the bar on notched screens
 NOTCH_GAP=10   # breathing room between the notch and the items beside it
 
 # Prints "<height> <width>" for the first notched screen, or nothing.
