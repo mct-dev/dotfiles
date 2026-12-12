@@ -13,8 +13,8 @@ source "$HOME/.config/sketchybar/lib.sh"
 sketchybar --add event aerospace_workspace_change \
            --add event hq_focus_change
 
-# Flush at the top, as tall as the notch. On a notched screen the notch splits
-# the bar into two halves; elsewhere it's one strip.
+# Flush at the top, as tall as the notch. On a notched screen the bar becomes
+# two rounded sections, one each side of the notch; elsewhere it's one strip.
 NOTCH=$(notch_geometry)
 read -r NOTCH_H NOTCH_W <<<"$NOTCH"
 BAR_H=${NOTCH_H:-$NOTCH_HEIGHT_FALLBACK}
@@ -24,10 +24,18 @@ FOCUS_POS=center FOCUS_ALIGN=center
 [[ -n "$NOTCH" ]] && FOCUS_POS=e FOCUS_ALIGN=left   # center would sit under the notch
 PILL_H=$((BAR_H - 8))
 
+if [[ -n "$NOTCH" ]]; then
+  # Clear bar; each half gets its own rounded background (brackets, below).
+  # Brackets can't blur, so the sections are more opaque than the strip.
+  SECTION_COLOR=0xeb${BAR_COLOR:4}
+  BAR_LOOK=(color=0x00000000 blur_radius=0 padding_left=4 padding_right=4)
+else
+  BAR_LOOK=(color=$BAR_COLOR blur_radius=40 padding_left=12 padding_right=12)
+fi
+
 sketchybar --bar position=top height=$BAR_H y_offset=0 margin=0 notch_offset=0 \
-  corner_radius=0 blur_radius=40 color=$BAR_COLOR \
-  border_width=0 shadow=off "${NOTCH_ARGS[@]}" \
-  padding_left=12 padding_right=12 topmost=off sticky=on font_smoothing=on
+  corner_radius=0 border_width=0 shadow=off "${BAR_LOOK[@]}" "${NOTCH_ARGS[@]}" \
+  topmost=off sticky=on font_smoothing=on
 
 sketchybar --default updates=when_shown \
   icon.font="$ICON_FONT:Regular:16.0" icon.color=$FG \
@@ -40,7 +48,12 @@ sketchybar --default updates=when_shown \
   popup.background.border_width=1 popup.background.corner_radius=14 \
   popup.blur_radius=0 popup.background.shadow.drawing=on popup.y_offset=6
 
+# Invisible spacers that set where the notch sections start and stop.
+spacer() { sketchybar --add item "$1" "$2" --set "$1" width="$3" icon.drawing=off \
+  label.drawing=off background.drawing=off padding_left=0 padding_right=0; }
+
 # ── left ────────────────────────────────────────────────────────────────
+[[ -n "$NOTCH" ]] && spacer edge_l left 8
 sketchybar --add item leaf left \
   --set leaf icon="$ICON_LEAF" icon.color=$ACCENT icon.font="$ICON_FONT:Regular:17.0" \
         icon.padding_left=4 icon.padding_right=6 label.drawing=off \
@@ -65,6 +78,7 @@ sketchybar --add item front_app left \
   --subscribe front_app front_app_switched
 
 # ── center ──────────────────────────────────────────────────────────────
+[[ -n "$NOTCH" ]] && spacer notch_l q 1 && spacer notch_r e 1
 sketchybar --add item focus $FOCUS_POS \
   --set focus update_freq=30 script="$PLUGIN_DIR/focus.sh" \
         icon.padding_left=12 label.padding_right=14 \
@@ -73,6 +87,7 @@ sketchybar --add item focus $FOCUS_POS \
   --subscribe focus hq_focus_change system_woke mouse.exited.global
 
 # ── right (added right-to-left) ─────────────────────────────────────────
+[[ -n "$NOTCH" ]] && spacer edge_r right 8
 sketchybar --add item clock right \
   --set clock update_freq=15 icon.drawing=off script="$PLUGIN_DIR/clock.sh" \
         label.font="$TEXT_FONT:Semibold:14.0" label.padding_left=8 label.padding_right=6 \
@@ -102,6 +117,16 @@ sketchybar --add item meeting right \
         icon="$ICON_MEETING" icon.color=$FG_DIM label.color=$FG_DIM \
         label.font="$TEXT_FONT:Medium:13.0" \
   --subscribe meeting hq_focus_change system_woke
+
+# Notched screen: one rounded section each side of the notch.
+if [[ -n "$NOTCH" ]]; then
+  SECTION=(background.color=$SECTION_COLOR background.height=$BAR_H
+           background.corner_radius=12 background.border_width=0)
+  sketchybar --add bracket half_l edge_l leaf '/ws\.[0-9]/' front_app notch_l \
+             --set half_l "${SECTION[@]}" \
+             --add bracket half_r notch_r focus meeting slack oncall critical clock edge_r \
+             --set half_r "${SECTION[@]}"
+fi
 
 # Hidden: reloads the bar when a notched screen comes or goes.
 sketchybar --add item displays_watch left \
