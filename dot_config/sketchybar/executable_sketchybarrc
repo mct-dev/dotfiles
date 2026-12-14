@@ -1,12 +1,10 @@
 #!/opt/homebrew/bin/bash
-# A calm bar. Quiet by default, one thing in the middle, loud only when it matters.
+# Leave the center clear on both built-in and external displays.
 #
 #   left    leaf (click: next wallpaper) · AeroSpace workspaces · front app
-#   center  current focus block, or the #1 goal (click: priorities, start a block);
-#           just right of the notch when this Mac has one
-#   right   meeting soon · Slack (hidden in focus) · on call · CRITICAL · clock
+#   right   Slack (hidden in focus) · on call · CRITICAL · clock · next event · battery
 #
-# Colors follow the mac-theme picker. Data comes from hq (~/.local/state/hq).
+# Colors follow the mac-theme picker. Work alerts come from hq.
 
 source "$HOME/.config/sketchybar/lib.sh"
 
@@ -24,8 +22,6 @@ TOP_Y=0
 [[ -n "$NOTCH" ]] && TOP_Y=$NOTCH_TOP_GAP && BAR_H=$((NOTCH_H - NOTCH_TOP_GAP))
 NOTCH_ARGS=()
 [[ -n "$NOTCH_W" ]] && NOTCH_ARGS=(notch_display_height=$BAR_H notch_width=$((NOTCH_W + 2 * NOTCH_GAP)))
-FOCUS_POS=center FOCUS_ALIGN=center
-[[ -n "$NOTCH" ]] && FOCUS_POS=e FOCUS_ALIGN=left   # center would sit under the notch
 PILL_H=$((BAR_H - 8))
 
 if [[ -n "$NOTCH" ]]; then
@@ -81,17 +77,26 @@ sketchybar --add item front_app left \
         script="$PLUGIN_DIR/front_app.sh" \
   --subscribe front_app front_app_switched
 
-# ── center ──────────────────────────────────────────────────────────────
+# Invisible anchors for the two rounded sections.
 [[ -n "$NOTCH" ]] && spacer notch_l q 1 && spacer notch_r e 1
-sketchybar --add item focus $FOCUS_POS \
-  --set focus update_freq=30 script="$PLUGIN_DIR/focus.sh" \
-        icon.padding_left=12 label.padding_right=14 \
-        click_script="$PLUGIN_DIR/focus.sh click" \
-        popup.align=$FOCUS_ALIGN \
-  --subscribe focus hq_focus_change system_woke mouse.exited.global
 
 # ── right (added right-to-left) ─────────────────────────────────────────
 [[ -n "$NOTCH" ]] && spacer edge_r right 8
+sketchybar --add item battery right \
+  --set battery drawing=off updates=on update_freq=60 script="$PLUGIN_DIR/battery.sh" \
+        label.font="$TEXT_FONT:Semibold:13.0" label.padding_right=4 \
+  --subscribe battery power_source_change system_woke
+
+EVENT_LIMIT=32
+[[ -n "$NOTCH" ]] && EVENT_LIMIT=20
+sketchybar --add item meeting right \
+  --set meeting update_freq=15 script="$PLUGIN_DIR/meeting.sh update $EVENT_LIMIT" \
+        icon="$ICON_MEETING" icon.color=$ACCENT label.color=$FG \
+        label.font="$TEXT_FONT:Semibold:13.0" label="Calendar" \
+        popup.align=right popup.height=30 \
+        click_script="$PLUGIN_DIR/meeting.sh menu $EVENT_LIMIT" \
+  --subscribe meeting system_woke mouse.exited.global
+
 sketchybar --add item clock right \
   --set clock update_freq=15 icon.drawing=off script="$PLUGIN_DIR/clock.sh" \
         label.font="$TEXT_FONT:Semibold:14.0" label.padding_left=8 label.padding_right=6 \
@@ -116,19 +121,13 @@ sketchybar --add item slack right \
         click_script="open -a Slack" \
   --subscribe slack hq_focus_change system_woke
 
-sketchybar --add item meeting right \
-  --set meeting drawing=off updates=on update_freq=30 script="$PLUGIN_DIR/meeting.sh" \
-        icon="$ICON_MEETING" icon.color=$FG_DIM label.color=$FG_DIM \
-        label.font="$TEXT_FONT:Medium:13.0" \
-  --subscribe meeting hq_focus_change system_woke
-
 # Notched screen: one rounded section each side of the notch.
 if [[ -n "$NOTCH" ]]; then
   SECTION=(background.color=$SECTION_COLOR background.height=$BAR_H
            background.corner_radius=12 background.border_width=0)
   sketchybar --add bracket half_l edge_l leaf '/ws\.[0-9]/' front_app notch_l \
              --set half_l "${SECTION[@]}" \
-             --add bracket half_r notch_r focus meeting slack oncall critical clock edge_r \
+             --add bracket half_r notch_r slack oncall critical clock meeting battery edge_r \
              --set half_r "${SECTION[@]}"
 fi
 
